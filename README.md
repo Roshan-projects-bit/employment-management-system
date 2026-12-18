@@ -57,7 +57,7 @@ CREATE DATABASE employee_management_db;
 **2. Configure** (`backend/src/main/resources/application.properties`)
 ```properties
 spring.application.name=ems
-server.port=8080
+server.port=8081
 
 spring.datasource.url=jdbc:postgresql://localhost:5432/ems_db
 spring.datasource.username=postgress
@@ -73,8 +73,8 @@ cd backend
 ./mvnw spring-boot:run
 ```
 
-✅ **Server:** http://localhost:8080  
-📚 **Swagger UI:** http://localhost:8080/swagger-ui/index.html
+✅ **Server:** http://localhost:8081 
+📚 **Swagger UI:** http://localhost:8081/swagger-ui/index.html
 
 ---
 
@@ -256,7 +256,7 @@ ng version
 
 ## 📚 Documentation
 
-- **Swagger UI** - Full interactive API docs at http://localhost:8080/swagger-ui/index.html
+- **Swagger UI** - Full interactive API docs at http://localhost:8081/swagger-ui/index.html
 - **Entity Relationships** - Defined via JPA annotations (@OneToMany, @ManyToMany)
 - **DTOs** - Clean separation of concerns between layers
 - **Error Handling** - Comprehensive exception handling with meaningful messages
@@ -297,7 +297,7 @@ ng build --configuration production
 For issues or improvements, check the following:
 1. Database connection (PostgreSQL running?)
 2. Maven build (clean install successful?)
-3. Port conflicts (8080 and 4200 available?)
+3. Port conflicts (8081 and 4200 available?)
 4. Node modules updated (npm install done?)
 
 ---

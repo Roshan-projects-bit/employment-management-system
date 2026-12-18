@@ -1,27 +1,21 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>EMS</title>
-</head>
-<body>
 
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-  <div class="container">
+<nav class="ems-navbar">
+  <div class="navbar-container">
     <a class="navbar-brand" routerLink="/">EMS</a>
 
-    <div class="navbar-nav ms-auto">
-      <a class="nav-link" routerLink="/departments">Departments</a>
-      <a class="nav-link" routerLink="/employees">Employees</a>
-      <a class="nav-link" routerLink="/projects">Projects</a>
+    <div class="navbar-links">
+      <a class="nav-link" routerLink="/departments"
+         routerLinkActive="active">Departments</a>
+
+      <a class="nav-link" routerLink="/employees"
+         routerLinkActive="active">Employees</a>
+
+      <a class="nav-link" routerLink="/projects"
+         routerLinkActive="active">Projects</a>
     </div>
   </div>
 </nav>
-<div class="container mt-5">
+
+<main class="ems-main">
   <router-outlet></router-outlet>
-</div>
-
-
-</body>
-</html>
+</main>

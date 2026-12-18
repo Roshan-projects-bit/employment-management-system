@@ -7,7 +7,7 @@ import { Employee } from '../model/employee';
   providedIn: 'root'
 })
 export class EmployeeService {
-  private apiUrl = 'http://localhost:8080/api/employees';
+  private apiUrl = 'http://localhost:8081/api/employees';
   constructor(private http: HttpClient) { }
   getEmployees(page: number, size: number, departmentId?: string): Observable<any> {
     const params = new HttpParams()

@@ -1,0 +1,83 @@
+/* ==========================================================
+   app.css  – navbar + main layout
+   ========================================================== */
+
+.ems-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: saturate(180%) blur(12px);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.navbar-container {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.navbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  text-decoration: none;
+}
+.navbar-brand::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--primary), #8b5cf6);
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.45);
+}
+
+.navbar-links {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.nav-link {
+  position: relative;
+  padding: 0.4rem 1.1rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  border-radius: 999px;
+  transition: color 0.2s var(--ease), background 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.nav-link:hover { color: var(--text); }
+
+.nav-link.active {
+  color: var(--primary);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.ems-main {
+  min-height: calc(100vh - 64px);
+  padding: 1.5rem 0 3rem;
+  animation: fadeIn 0.35s var(--ease);
+}
+
+@media (max-width: 575.98px) {
+  .navbar-container { height: auto; flex-direction: column; gap: 0.6rem; padding: 0.75rem 1rem; }
+  .navbar-links { width: 100%; justify-content: space-between; }
+  .nav-link { flex: 1; text-align: center; padding: 0.4rem 0.5rem; font-size: 0.82rem; }
+  .ems-main { min-height: auto; }
+}

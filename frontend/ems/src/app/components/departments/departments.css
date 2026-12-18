@@ -1,0 +1,58 @@
+/* ==========================================================
+   department.css
+   ========================================================== */
+
+:host { display: block; }
+
+/* Header title with accent bar */
+.card-header h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.card-header h4::before {
+  content: '';
+  width: 4px;
+  height: 1.1em;
+  border-radius: 4px;
+  background: var(--primary);
+}
+
+/* Table: name emphasised, budget aligned & monospaced digits */
+.table tbody td:first-child { font-weight: 600; }
+.table tbody td:nth-child(2) {
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.table tbody td:nth-child(3) { color: var(--muted); }
+.table tbody td:last-child { white-space: nowrap; }
+
+/* Row action buttons fade in subtly on hover (desktop only) */
+@media (hover: hover) {
+  .table tbody td:last-child .btn { opacity: 0.7; }
+  .table tbody tr:hover td:last-child .btn { opacity: 1; }
+}
+
+/* Loading state */
+.spinner-border { animation-duration: 0.75s; }
+.d-flex.justify-content-center h5 { font-weight: 500; font-size: 1rem; }
+
+/* Pagination footer bar (sits outside the card in your markup) */
+.container > .d-flex.justify-content-between {
+  background: var(--surface) !important;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 0.85rem 1.25rem !important;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.container > .d-flex.justify-content-between b { color: var(--text); }
+
+@media (max-width: 575.98px) {
+  .container > .d-flex.justify-content-between {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .card-header { flex-direction: column; align-items: stretch !important; gap: 0.75rem; }
+}
