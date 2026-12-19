@@ -4,9 +4,9 @@ spring:
   application:
     name: e-m-s
   datasource:
-    url: jdbc:postgresql://localhost:5432/ems_db
-    username: postgres
-    password: root
+    url: jdbc:postgresql://ems-network:5432/ems_db
+    username: ems-user
+    password: ems-password
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
