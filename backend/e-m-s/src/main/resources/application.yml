@@ -18,4 +18,4 @@ spring:
     generate-ddl: true
 
   jackson:
-    time-zone: Africa/Cairo
+    time-zone: Asia/Kathmandu
