@@ -62,6 +62,27 @@ pipeline {
                                 $env:SPRING_DATASOURCE_USERNAME = $env:DB_USERNAME
                                 $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
 
+                                Write-Host "Checking Spring datasource environment..."
+                                Write-Host "DB username: $env:SPRING_DATASOURCE_USERNAME"
+                                Write-Host "DB URL: $env:SPRING_DATASOURCE_URL"
+                                Write-Host "Password present: $([bool]$env:SPRING_DATASOURCE_PASSWORD)"
+                                Write-Host "Password length: $($env:SPRING_DATASOURCE_PASSWORD.Length)"
+
+                                Write-Host "Testing PostgreSQL with the exact credentials..."
+
+                                docker exec `
+                                    -e "PGPASSWORD=$env:SPRING_DATASOURCE_PASSWORD" `
+                                    ems-postgres `
+                                    psql -h 127.0.0.1 `
+                                    -U $env:SPRING_DATASOURCE_USERNAME `
+                                    -d ems_db `
+                                    -c "SELECT current_user;"
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Database authentication failed inside backend stage."
+                                }
+
+                                Write-Host "Running Maven tests..."
                                 java -version
                                 mvn -version
 
