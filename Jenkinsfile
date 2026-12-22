@@ -56,6 +56,7 @@ pipeline {
                     ]) {
                         withEnv([
                             'SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/ems_db'
+                            'JAVA_TOOL_OPTIONS=-Duser.timezone=Asia/Kathmandu'
                         ]) {
                             powershell '''
                                 $ErrorActionPreference = 'Stop'
