@@ -17,18 +17,33 @@ pipeline {
         stage('Backend Build & Test') {
             steps {
                 dir('backend/e-m-s') {
-                    powershell '''
-                        $ErrorActionPreference = 'Stop'
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: 'ems-db-credentials',
+                            usernameVariable: 'DB_USERNAME',
+                            passwordVariable: 'DB_PASSWORD'
+                        )
+                    ]) {
+                        withEnv([
+                            'SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/ems_db'
+                        ]) {
+                            powershell '''
+                                $ErrorActionPreference = 'Stop'
 
-                        java -version
-                        mvn -version
+                                $env:SPRING_DATASOURCE_USERNAME = $env:DB_USERNAME
+                                $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
 
-                        mvn -B clean verify
+                                java -version
+                                mvn -version
 
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Backend build or tests failed."
+                                mvn -B clean verify
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Backend build or tests failed."
+                                }
+                            '''
                         }
-                    '''
+                    }
                 }
             }
         }
@@ -72,8 +87,8 @@ pipeline {
                     $frontendImage = "$env:DOCKERHUB_NAMESPACE/ems-frontend"
 
                     docker build `
-                        -t "$backendImage:$env:BUILD_NUMBER" `
-                        -t "$backendImage:latest" `
+                        -t "${backendImage}:$env:BUILD_NUMBER" `
+                        -t "${backendImage}:latest" `
                         ./backend/e-m-s
 
                     if ($LASTEXITCODE -ne 0) {
@@ -81,8 +96,8 @@ pipeline {
                     }
 
                     docker build `
-                        -t "$frontendImage:$env:BUILD_NUMBER" `
-                        -t "$frontendImage:latest" `
+                        -t "${frontendImage}:$env:BUILD_NUMBER" `
+                        -t "${frontendImage}:latest" `
                         ./frontend/ems
 
                     if ($LASTEXITCODE -ne 0) {
@@ -93,6 +108,7 @@ pipeline {
         }
 
         // 5. Push images to Docker Hub
+        
         stage('Push to Docker Hub') {
             steps {
                 withCredentials([
@@ -105,6 +121,9 @@ pipeline {
                     powershell '''
                         $ErrorActionPreference = 'Stop'
 
+                        $backendImage = "$env:DOCKERHUB_NAMESPACE/ems-backend"
+                        $frontendImage = "$env:DOCKERHUB_NAMESPACE/ems-frontend"
+
                         $env:DOCKERHUB_TOKEN |
                             docker login -u $env:DOCKERHUB_USER --password-stdin
 
@@ -112,25 +131,22 @@ pipeline {
                             throw "Docker Hub login failed."
                         }
 
-                        $backendImage = "$env:DOCKERHUB_NAMESPACE/ems-backend"
-                        $frontendImage = "$env:DOCKERHUB_NAMESPACE/ems-frontend"
-
-                        docker push "$backendImage:$env:BUILD_NUMBER"
+                        docker push "${backendImage}:$env:BUILD_NUMBER"
                         if ($LASTEXITCODE -ne 0) {
-                            throw "Backend image push failed."
+                            throw "Backend version push failed."
                         }
 
-                        docker push "$backendImage:latest"
+                        docker push "${backendImage}:latest"
                         if ($LASTEXITCODE -ne 0) {
                             throw "Backend latest push failed."
                         }
 
-                        docker push "$frontendImage:$env:BUILD_NUMBER"
+                        docker push "${frontendImage}:$env:BUILD_NUMBER"
                         if ($LASTEXITCODE -ne 0) {
-                            throw "Frontend image push failed."
+                            throw "Frontend version push failed."
                         }
 
-                        docker push "$frontendImage:latest"
+                        docker push "${frontendImage}:latest"
                         if ($LASTEXITCODE -ne 0) {
                             throw "Frontend latest push failed."
                         }
@@ -141,7 +157,9 @@ pipeline {
             }
         }
 
+
         // 6. Deploy application using Docker Compose
+        
         stage('Deploy') {
             steps {
                 withCredentials([
@@ -149,12 +167,28 @@ pipeline {
                         credentialsId: 'dockerhub-pat',
                         usernameVariable: 'DOCKERHUB_USER',
                         passwordVariable: 'DOCKERHUB_TOKEN'
+                    ),
+                    usernamePassword(
+                        credentialsId: 'ems-db-credentials',
+                        usernameVariable: 'DB_USERNAME',
+                        passwordVariable: 'DB_PASSWORD'
                     )
                 ]) {
-                    withEnv(["IMAGE_TAG=${env.BUILD_NUMBER}"]) {
+                    withEnv([
+                        "IMAGE_TAG=${env.BUILD_NUMBER}",
+                        'POSTGRES_DB=ems_db',
+                        'SPRING_DATASOURCE_URL=jdbc:postgresql://database:5432/ems_db'
+                    ]) {
                         powershell '''
                             $ErrorActionPreference = 'Stop'
 
+                            # Supply database configuration to Docker Compose
+                            $env:POSTGRES_USER = $env:DB_USERNAME
+                            $env:POSTGRES_PASSWORD = $env:DB_PASSWORD
+                            $env:SPRING_DATASOURCE_USERNAME = $env:DB_USERNAME
+                            $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
+
+                            # Login to Docker Hub
                             $env:DOCKERHUB_TOKEN |
                                 docker login -u $env:DOCKERHUB_USER --password-stdin
 
@@ -162,23 +196,37 @@ pipeline {
                                 throw "Docker Hub login failed."
                             }
 
+                            # Validate Compose configuration
+                            docker compose config --quiet
+
+                            if ($LASTEXITCODE -ne 0) {
+                                throw "Docker Compose configuration is invalid."
+                            }
+
+                            # Pull newly built images
                             docker compose pull
+
                             if ($LASTEXITCODE -ne 0) {
                                 throw "Failed to pull application images."
                             }
 
+                            # Deploy application
                             docker compose up -d --remove-orphans
+
                             if ($LASTEXITCODE -ne 0) {
                                 throw "Docker Compose deployment failed."
                             }
 
+                            # Display running containers
                             docker compose ps
+
                             docker logout
                         '''
                     }
                 }
             }
         }
+
     }
 
     post {

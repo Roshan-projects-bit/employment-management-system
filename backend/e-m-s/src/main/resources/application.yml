@@ -1,17 +1,21 @@
+
 server:
   port: 8081
+
 spring:
   application:
     name: e-m-s
+
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/ems_db}
     username: ${SPRING_DATASOURCE_USERNAME:ems_user}
     password: ${SPRING_DATASOURCE_PASSWORD:ems_password}
     driver-class-name: org.postgresql.Driver
+
   jpa:
     hibernate:
-        ddl-auto: update
+      ddl-auto: update
     generate-ddl: true
-  jackson:
-    time-zone: "Africa/Cairo"
 
+  jackson:
+    time-zone: Africa/Cairo
