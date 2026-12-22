@@ -43,6 +43,7 @@ pipeline {
             }
         }
 
+        
         stage('Backend Build & Test') {
             steps {
                 dir('backend/e-m-s') {
@@ -59,10 +60,12 @@ pipeline {
                             powershell '''
                                 $ErrorActionPreference = 'Stop'
 
+                                # Pass Jenkins credentials to Spring Boot
                                 $env:SPRING_DATASOURCE_USERNAME = $env:DB_USERNAME
                                 $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
 
                                 Write-Host "Checking Spring datasource environment..."
+
                                 Write-Host "DB username: $env:SPRING_DATASOURCE_USERNAME"
                                 Write-Host "DB URL: $env:SPRING_DATASOURCE_URL"
                                 Write-Host "Password present: $([bool]$env:SPRING_DATASOURCE_PASSWORD)"
@@ -83,6 +86,7 @@ pipeline {
                                 }
 
                                 Write-Host "Running Maven tests..."
+
                                 java -version
                                 mvn -version
 
@@ -97,6 +101,7 @@ pipeline {
                 }
             }
         }
+
 
         // 3. Install, test and build Angular frontend
         stage('Frontend Build & Test') {
