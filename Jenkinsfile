@@ -171,7 +171,7 @@ pipeline {
                     usernamePassword(
                         credentialsId: 'dockerhub-pat',
                         usernameVariable: 'DOCKERHUB_USER',
-                        passwordVariable: 'DOCKERHUB_TOKEN'
+                        passwordVariable: 'DOCKERHUB_PASS'
                     )
                 ]) {
                     powershell '''
