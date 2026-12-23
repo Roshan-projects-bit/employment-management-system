@@ -1,5 +1,5 @@
 pipeline {
-    agent { 
+    agent {
         label 'docker'
     }
 
@@ -8,14 +8,8 @@ pipeline {
     }
 
     stages {
-        stage('Checkout') {
-            steps {
-                checkout scm
-                echo 'Source code checked out successfully.'
-            }
-        }
 
-        stage('Verify Database Credentials') {
+        stage('Verify Database') {
             steps {
                 withCredentials([
                     usernamePassword(
@@ -27,17 +21,11 @@ pipeline {
                     powershell '''
                         $ErrorActionPreference = 'Stop'
 
-                        Set-Location $env:WORKSPACE
-
-                        Write-Host "Starting PostgreSQL using Docker Compose..."
-
                         docker compose up -d database
 
                         if ($LASTEXITCODE -ne 0) {
                             throw "Failed to start PostgreSQL."
                         }
-
-                        Write-Host "Waiting for PostgreSQL to become healthy..."
 
                         $healthy = $false
 
@@ -49,29 +37,24 @@ pipeline {
                                 break
                             }
 
-                            Write-Host "PostgreSQL is not ready yet. Attempt $i/30"
                             Start-Sleep -Seconds 5
                         }
 
                         if (-not $healthy) {
-                            throw "PostgreSQL did not become healthy within 150 seconds."
+                            throw "PostgreSQL health check failed."
                         }
-
-                        Write-Host "PostgreSQL is healthy."
-                        Write-Host "Verifying database credentials..."
 
                         docker exec -e "PGPASSWORD=$env:DB_PASSWORD" ems-postgres psql -h 127.0.0.1 -U $env:DB_USERNAME -d ems_db -c "SELECT 1;"
 
                         if ($LASTEXITCODE -ne 0) {
-                            throw "Jenkins database credential verification failed."
+                            throw "Database credential verification failed."
                         }
 
-                        Write-Host "Database credentials verified successfully."
+                        Write-Host "Database is ready."
                     '''
                 }
             }
         }
-
 
         stage('Backend Build & Test') {
             steps {
@@ -90,35 +73,8 @@ pipeline {
                             powershell '''
                                 $ErrorActionPreference = 'Stop'
 
-                                # Pass Jenkins credentials to Spring Boot
                                 $env:SPRING_DATASOURCE_USERNAME = $env:DB_USERNAME
                                 $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
-
-                                Write-Host "Checking Spring datasource environment..."
-
-                                Write-Host "DB username: $env:SPRING_DATASOURCE_USERNAME"
-                                Write-Host "DB URL: $env:SPRING_DATASOURCE_URL"
-                                Write-Host "Password present: $([bool]$env:SPRING_DATASOURCE_PASSWORD)"
-                                Write-Host "Password length: $($env:SPRING_DATASOURCE_PASSWORD.Length)"
-
-                                Write-Host "Testing PostgreSQL with the exact credentials..."
-
-                                docker exec `
-                                    -e "PGPASSWORD=$env:SPRING_DATASOURCE_PASSWORD" `
-                                    ems-postgres `
-                                    psql -h 127.0.0.1 `
-                                    -U $env:SPRING_DATASOURCE_USERNAME `
-                                    -d ems_db `
-                                    -c "SELECT current_user;"
-
-                                if ($LASTEXITCODE -ne 0) {
-                                    throw "Database authentication failed inside backend stage."
-                                }
-
-                                Write-Host "Running Maven tests..."
-
-                                java -version
-                                mvn -version
 
                                 mvn -B clean verify
 
@@ -132,28 +88,26 @@ pipeline {
             }
         }
 
-
-        // 3. Install, test and build Angular frontend
         stage('Frontend Build & Test') {
             steps {
                 dir('frontend/ems') {
                     powershell '''
                         $ErrorActionPreference = 'Stop'
 
-                        node --version
-                        npm --version
-
                         npm ci
+
                         if ($LASTEXITCODE -ne 0) {
                             throw "npm ci failed."
                         }
 
                         npm test -- --watch=false
+
                         if ($LASTEXITCODE -ne 0) {
                             throw "Frontend tests failed."
                         }
 
                         npm run build
+
                         if ($LASTEXITCODE -ne 0) {
                             throw "Frontend build failed."
                         }
@@ -162,7 +116,6 @@ pipeline {
             }
         }
 
-        // 4. Build Docker images
         stage('Build Docker Images') {
             steps {
                 powershell '''
@@ -192,7 +145,6 @@ pipeline {
             }
         }
 
-        // 5. Push images to Docker Hub
         stage('Push to Docker Hub') {
             steps {
                 withCredentials([
@@ -211,29 +163,19 @@ pipeline {
                         $backendImage = "$env:DOCKERHUB_NAMESPACE/ems-backend"
                         $frontendImage = "$env:DOCKERHUB_NAMESPACE/ems-frontend"
 
-                        # Use isolated Docker configuration
-                        $env:DOCKER_CONFIG = Join-Path $env:WORKSPACE ".docker-config"
-
-                        New-Item -ItemType Directory -Force `
-                            -Path $env:DOCKER_CONFIG | Out-Null
-
-                        # Create temporary token file without a newline
                         $tokenFile = Join-Path $env:WORKSPACE "token.tmp"
+                        $loggedIn = $false
 
                         try {
                             [System.IO.File]::WriteAllText($tokenFile, $pass)
 
-                            Write-Host "Logging in to Docker Hub..."
-
                             cmd /c "docker login --username $user --password-stdin < `"$tokenFile`""
 
-                            $loginExit = $LASTEXITCODE
-
-                            if ($loginExit -ne 0) {
+                            if ($LASTEXITCODE -ne 0) {
                                 throw "Docker Hub login failed."
                             }
 
-                            Write-Host "Docker Hub login successful."
+                            $loggedIn = $true
 
                             docker push "${backendImage}:$env:BUILD_NUMBER"
                             if ($LASTEXITCODE -ne 0) {
@@ -255,18 +197,20 @@ pipeline {
                                 throw "Frontend latest push failed."
                             }
 
-                            Write-Host "All EMS images pushed successfully."
+                            Write-Host "All images pushed successfully."
                         }
                         finally {
                             Remove-Item $tokenFile -Force -ErrorAction SilentlyContinue
-                            docker logout
+
+                            if ($loggedIn) {
+                                docker logout
+                            }
                         }
                     '''
                 }
             }
         }
 
-        // 6. Deploy application using Docker Compose
         stage('Deploy') {
             steps {
                 withCredentials([
@@ -289,87 +233,56 @@ pipeline {
                         powershell '''
                             $ErrorActionPreference = 'Stop'
 
-                            # Database configuration
                             $env:POSTGRES_USER = $env:DB_USERNAME
                             $env:POSTGRES_PASSWORD = $env:DB_PASSWORD
                             $env:SPRING_DATASOURCE_USERNAME = $env:DB_USERNAME
                             $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
 
-                            # Docker Hub credentials
                             $user = $env:DOCKERHUB_USER.Trim()
                             $pass = $env:DOCKERHUB_PASS.Trim()
 
                             $tokenFile = Join-Path $env:WORKSPACE "token.tmp"
+                            $loggedIn = $false
 
                             try {
-                                # Write token without trailing newline
                                 [System.IO.File]::WriteAllText($tokenFile, $pass)
-
-                                Write-Host "Logging in to Docker Hub..."
 
                                 cmd /c "docker login --username $user --password-stdin < `"$tokenFile`""
 
-                                $loginExit = $LASTEXITCODE
-
-                                if ($loginExit -ne 0) {
+                                if ($LASTEXITCODE -ne 0) {
                                     throw "Docker Hub login failed."
                                 }
 
-                                Write-Host "Docker Hub login successful."
-                                Write-Host "===== Docker diagnostics ====="
+                                $loggedIn = $true
 
-                                Write-Host "Windows user:"
-                                whoami
-
-                                Write-Host "Docker executable:"
-                                where.exe docker
-
-                                Write-Host "Docker version:"
-                                docker --version
-
-                                Write-Host "Docker Compose version:"
-                                docker compose version
-
-                                if ($LASTEXITCODE -ne 0) {
-                                    throw "Docker Compose is unavailable."
-                                }
-
-                                Write-Host "User profile:"
-                                $env:USERPROFILE
-
-                                Write-Host "Docker config:"
-                                $env:DOCKER_CONFIG
-
-                                Write-Host "=============================="
-                                # Validate Compose configuration
                                 docker compose config
 
                                 if ($LASTEXITCODE -ne 0) {
                                     throw "Docker Compose configuration is invalid."
                                 }
 
-                                # Pull newly built images
                                 docker compose pull
 
                                 if ($LASTEXITCODE -ne 0) {
-                                    throw "Failed to pull application images."
+                                    throw "Docker image pull failed."
                                 }
 
-                                # Deploy application
                                 docker compose up -d --remove-orphans
 
                                 if ($LASTEXITCODE -ne 0) {
                                     throw "Docker Compose deployment failed."
                                 }
 
-                                # Display running containers
                                 docker compose ps
 
                                 Write-Host "EMS deployment completed successfully."
                             }
                             finally {
                                 Remove-Item $tokenFile -Force -ErrorAction SilentlyContinue
-                                docker logout
+
+                                if ($loggedIn) {
+                                    docker logout
+                                }
                             }
                         '''
                     }
@@ -380,15 +293,11 @@ pipeline {
 
     post {
         success {
-            echo 'CI/CD SUCCESS: EMS application deployed successfully!'
+            echo 'EMS CI/CD pipeline completed successfully!'
         }
 
         failure {
-            echo 'CI/CD FAILED: Check the Jenkins console output.'
-        }
-
-        always {
-            echo 'Pipeline execution completed.'
+            echo 'EMS CI/CD pipeline failed. Check the console output.'
         }
     }
 }
