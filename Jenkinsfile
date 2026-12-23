@@ -15,6 +15,64 @@ pipeline {
             }
         }
 
+        stage('Verify Database Credentials') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'ems-db-credentials',
+                        usernameVariable: 'DB_USERNAME',
+                        passwordVariable: 'DB_PASSWORD'
+                    )
+                ]) {
+                    powershell '''
+                        $ErrorActionPreference = 'Stop'
+
+                        Set-Location $env:WORKSPACE
+
+                        Write-Host "Starting PostgreSQL using Docker Compose..."
+
+                        docker compose up -d database
+
+                        if ($LASTEXITCODE -ne 0) {
+                            throw "Failed to start PostgreSQL."
+                        }
+
+                        Write-Host "Waiting for PostgreSQL to become healthy..."
+
+                        $healthy = $false
+
+                        for ($i = 1; $i -le 30; $i++) {
+                            $status = docker inspect --format '{{.State.Health.Status}}' ems-postgres
+
+                            if ($LASTEXITCODE -eq 0 -and $status -eq "healthy") {
+                                $healthy = $true
+                                break
+                            }
+
+                            Write-Host "PostgreSQL is not ready yet. Attempt $i/30"
+                            Start-Sleep -Seconds 5
+                        }
+
+                        if (-not $healthy) {
+                            throw "PostgreSQL did not become healthy within 150 seconds."
+                        }
+
+                        Write-Host "PostgreSQL is healthy."
+                        Write-Host "Verifying database credentials..."
+
+                        docker exec -e "PGPASSWORD=$env:DB_PASSWORD" ems-postgres psql -h 127.0.0.1 -U $env:DB_USERNAME -d ems_db -c "SELECT 1;"
+
+                        if ($LASTEXITCODE -ne 0) {
+                            throw "Jenkins database credential verification failed."
+                        }
+
+                        Write-Host "Database credentials verified successfully."
+                    '''
+                }
+            }
+        }
+
+
         stage('Backend Build & Test') {
             steps {
                 dir('backend/e-m-s') {
