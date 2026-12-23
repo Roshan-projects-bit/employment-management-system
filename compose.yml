@@ -46,4 +46,5 @@ services:
 
 volumes:
   ems_postgres_data:
+    external: true
     name: ems_postgres_data
