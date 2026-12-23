@@ -237,11 +237,7 @@ pipeline {
             }
         }
 
-
-
-
         // 6. Deploy application using Docker Compose
-        
         stage('Deploy') {
             steps {
                 withCredentials([
@@ -264,52 +260,76 @@ pipeline {
                         powershell '''
                             $ErrorActionPreference = 'Stop'
 
-                            # Supply database configuration to Docker Compose
+                            # Database configuration
                             $env:POSTGRES_USER = $env:DB_USERNAME
                             $env:POSTGRES_PASSWORD = $env:DB_PASSWORD
                             $env:SPRING_DATASOURCE_USERNAME = $env:DB_USERNAME
                             $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
 
-                            # Login to Docker Hub
-                            $env:DOCKERHUB_TOKEN |
-                                docker login -u $env:DOCKERHUB_USER --password-stdin
+                            # Docker Hub credentials
+                            $user = $env:DOCKERHUB_USER.Trim()
+                            $pass = $env:DOCKERHUB_PASS.Trim()
 
-                            if ($LASTEXITCODE -ne 0) {
-                                throw "Docker Hub login failed."
+                            # Isolated Docker configuration
+                            $env:DOCKER_CONFIG = Join-Path $env:WORKSPACE ".docker-config"
+
+                            New-Item -ItemType Directory -Force `
+                                -Path $env:DOCKER_CONFIG | Out-Null
+
+                            $tokenFile = Join-Path $env:WORKSPACE "token.tmp"
+
+                            try {
+                                # Write token without trailing newline
+                                [System.IO.File]::WriteAllText($tokenFile, $pass)
+
+                                Write-Host "Logging in to Docker Hub..."
+
+                                cmd /c "docker login --username $user --password-stdin < `"$tokenFile`""
+
+                                $loginExit = $LASTEXITCODE
+
+                                if ($loginExit -ne 0) {
+                                    throw "Docker Hub login failed."
+                                }
+
+                                Write-Host "Docker Hub login successful."
+
+                                # Validate Compose configuration
+                                docker compose config --quiet
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Docker Compose configuration is invalid."
+                                }
+
+                                # Pull newly built images
+                                docker compose pull
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Failed to pull application images."
+                                }
+
+                                # Deploy application
+                                docker compose up -d --remove-orphans
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Docker Compose deployment failed."
+                                }
+
+                                # Display running containers
+                                docker compose ps
+
+                                Write-Host "EMS deployment completed successfully."
                             }
-
-                            # Validate Compose configuration
-                            docker compose config --quiet
-
-                            if ($LASTEXITCODE -ne 0) {
-                                throw "Docker Compose configuration is invalid."
+                            finally {
+                                Remove-Item $tokenFile -Force -ErrorAction SilentlyContinue
+                                docker logout
                             }
-
-                            # Pull newly built images
-                            docker compose pull
-
-                            if ($LASTEXITCODE -ne 0) {
-                                throw "Failed to pull application images."
-                            }
-
-                            # Deploy application
-                            docker compose up -d --remove-orphans
-
-                            if ($LASTEXITCODE -ne 0) {
-                                throw "Docker Compose deployment failed."
-                            }
-
-                            # Display running containers
-                            docker compose ps
-
-                            docker logout
                         '''
                     }
                 }
             }
         }
 
-    }
 
     post {
         success {
