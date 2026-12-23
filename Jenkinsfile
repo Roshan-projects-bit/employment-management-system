@@ -295,7 +295,7 @@ pipeline {
                                 Write-Host "Docker Hub login successful."
 
                                 # Validate Compose configuration
-                                docker compose config -q
+                                docker compose config
 
                                 if ($LASTEXITCODE -ne 0) {
                                     throw "Docker Compose configuration is invalid."
