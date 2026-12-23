@@ -270,20 +270,6 @@ pipeline {
                             $user = $env:DOCKERHUB_USER.Trim()
                             $pass = $env:DOCKERHUB_PASS.Trim()
 
-                            # Isolated Docker configuration
-                            $env:DOCKER_CONFIG = Join-Path $env:WORKSPACE ".docker-config"
-
-                            Write-Host "Testing Compose with isolated Docker configuration..."
-
-                            docker compose version
-
-                            if ($LASTEXITCODE -ne 0) {
-                                throw "Docker Compose plugin is unavailable with isolated Docker configuration."
-                            }
-
-                            New-Item -ItemType Directory -Force `
-                                -Path $env:DOCKER_CONFIG | Out-Null
-
                             $tokenFile = Join-Path $env:WORKSPACE "token.tmp"
 
                             try {
@@ -314,6 +300,10 @@ pipeline {
 
                                 Write-Host "Docker Compose version:"
                                 docker compose version
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Docker Compose is unavailable."
+                                }
 
                                 Write-Host "User profile:"
                                 $env:USERPROFILE
