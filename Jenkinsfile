@@ -182,42 +182,61 @@ pipeline {
                         $backendImage = "$env:DOCKERHUB_NAMESPACE/ems-backend"
                         $frontendImage = "$env:DOCKERHUB_NAMESPACE/ems-frontend"
 
-                        Write-Host "Logging in to Docker Hub..."
+                        # Use isolated Docker configuration
+                        $env:DOCKER_CONFIG = Join-Path $env:WORKSPACE ".docker-config"
 
-                        $pass |
-                            docker login -u $user --password-stdin
+                        New-Item -ItemType Directory -Force `
+                            -Path $env:DOCKER_CONFIG | Out-Null
 
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Docker Hub login failed."
+                        # Create temporary token file without a newline
+                        $tokenFile = Join-Path $env:WORKSPACE "token.tmp"
+
+                        try {
+                            [System.IO.File]::WriteAllText($tokenFile, $pass)
+
+                            Write-Host "Logging in to Docker Hub..."
+
+                            cmd /c "docker login --username $user --password-stdin < `"$tokenFile`""
+
+                            $loginExit = $LASTEXITCODE
+
+                            if ($loginExit -ne 0) {
+                                throw "Docker Hub login failed."
+                            }
+
+                            Write-Host "Docker Hub login successful."
+
+                            docker push "${backendImage}:$env:BUILD_NUMBER"
+                            if ($LASTEXITCODE -ne 0) {
+                                throw "Backend version push failed."
+                            }
+
+                            docker push "${backendImage}:latest"
+                            if ($LASTEXITCODE -ne 0) {
+                                throw "Backend latest push failed."
+                            }
+
+                            docker push "${frontendImage}:$env:BUILD_NUMBER"
+                            if ($LASTEXITCODE -ne 0) {
+                                throw "Frontend version push failed."
+                            }
+
+                            docker push "${frontendImage}:latest"
+                            if ($LASTEXITCODE -ne 0) {
+                                throw "Frontend latest push failed."
+                            }
+
+                            Write-Host "All EMS images pushed successfully."
                         }
-
-                        Write-Host "Docker Hub login successful."
-
-                        docker push "${backendImage}:$env:BUILD_NUMBER"
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Backend version push failed."
+                        finally {
+                            Remove-Item $tokenFile -Force -ErrorAction SilentlyContinue
+                            docker logout
                         }
-
-                        docker push "${backendImage}:latest"
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Backend latest push failed."
-                        }
-
-                        docker push "${frontendImage}:$env:BUILD_NUMBER"
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Frontend version push failed."
-                        }
-
-                        docker push "${frontendImage}:latest"
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Frontend latest push failed."
-                        }
-
-                        docker logout
                     '''
                 }
             }
         }
+
 
 
 
