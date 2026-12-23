@@ -273,6 +273,14 @@ pipeline {
                             # Isolated Docker configuration
                             $env:DOCKER_CONFIG = Join-Path $env:WORKSPACE ".docker-config"
 
+                            Write-Host "Testing Compose with isolated Docker configuration..."
+
+                            docker compose version
+
+                            if ($LASTEXITCODE -ne 0) {
+                                throw "Docker Compose plugin is unavailable with isolated Docker configuration."
+                            }
+
                             New-Item -ItemType Directory -Force `
                                 -Path $env:DOCKER_CONFIG | Out-Null
 
@@ -293,7 +301,27 @@ pipeline {
                                 }
 
                                 Write-Host "Docker Hub login successful."
+                                Write-Host "===== Docker diagnostics ====="
 
+                                Write-Host "Windows user:"
+                                whoami
+
+                                Write-Host "Docker executable:"
+                                where.exe docker
+
+                                Write-Host "Docker version:"
+                                docker --version
+
+                                Write-Host "Docker Compose version:"
+                                docker compose version
+
+                                Write-Host "User profile:"
+                                $env:USERPROFILE
+
+                                Write-Host "Docker config:"
+                                $env:DOCKER_CONFIG
+
+                                Write-Host "=============================="
                                 # Validate Compose configuration
                                 docker compose config
 
