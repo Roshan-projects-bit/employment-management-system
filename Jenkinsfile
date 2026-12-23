@@ -164,7 +164,6 @@ pipeline {
         }
 
         // 5. Push images to Docker Hub
-        
         stage('Push to Docker Hub') {
             steps {
                 withCredentials([
@@ -177,15 +176,22 @@ pipeline {
                     powershell '''
                         $ErrorActionPreference = 'Stop'
 
+                        $user = $env:DOCKERHUB_USER.Trim()
+                        $pass = $env:DOCKERHUB_PASS.Trim()
+
                         $backendImage = "$env:DOCKERHUB_NAMESPACE/ems-backend"
                         $frontendImage = "$env:DOCKERHUB_NAMESPACE/ems-frontend"
 
-                        $env:DOCKERHUB_TOKEN |
-                            docker login -u $env:DOCKERHUB_USER --password-stdin
+                        Write-Host "Logging in to Docker Hub..."
+
+                        $pass |
+                            docker login -u $user --password-stdin
 
                         if ($LASTEXITCODE -ne 0) {
                             throw "Docker Hub login failed."
                         }
+
+                        Write-Host "Docker Hub login successful."
 
                         docker push "${backendImage}:$env:BUILD_NUMBER"
                         if ($LASTEXITCODE -ne 0) {
@@ -214,6 +220,7 @@ pipeline {
         }
 
 
+
         // 6. Deploy application using Docker Compose
         
         stage('Deploy') {
@@ -222,7 +229,7 @@ pipeline {
                     usernamePassword(
                         credentialsId: 'dockerhub-pat',
                         usernameVariable: 'DOCKERHUB_USER',
-                        passwordVariable: 'DOCKERHUB_TOKEN'
+                        passwordVariable: 'DOCKERHUB_PASS'
                     ),
                     usernamePassword(
                         credentialsId: 'ems-db-credentials',
