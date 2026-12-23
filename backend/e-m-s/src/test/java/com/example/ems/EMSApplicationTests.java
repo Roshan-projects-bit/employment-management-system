@@ -8,7 +8,6 @@ class EMSApplicationTests {
 
     @Test
     void contextLoads() {
-        throw new RuntimeException("Testing Jenkins rollback functionality");
     }
 
 }
