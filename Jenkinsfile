@@ -2,7 +2,17 @@ pipeline {
     agent {
         label 'docker'
     }
+    choice(
+        name: 'DEPLOY_ACTION',
+        choices: ['Deploy', 'Rollback'],
+        description: 'Choose normal deployment or rollback'
+    )
 
+    string(
+        name: 'ROLLBACK_TAG',
+        defaultValue: '',
+        description: 'Previous image tag to restore, e.g. 15'
+    )
     environment {
         DOCKERHUB_NAMESPACE = 'roshandockerdesktop'
     }
@@ -212,6 +222,11 @@ pipeline {
         }
 
         stage('Deploy') {
+            when {
+                expression {
+                    params.DEPLOY_ACTION == 'Deploy'
+                }
+            }
             steps {
                 withCredentials([
                     usernamePassword(
@@ -289,6 +304,145 @@ pipeline {
                 }
             }
         }
+
+        stage('Rollback') {
+            when {
+                expression {
+                    params.DEPLOY_ACTION == 'Rollback'
+                }
+            }
+
+            steps {
+                script {
+                    if (!params.ROLLBACK_TAG?.trim()) {
+                        error 'Please provide a ROLLBACK_TAG.'
+                    }
+                }
+
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-pat',
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_PASS'
+                    ),
+                    usernamePassword(
+                        credentialsId: 'ems-db-credentials',
+                        usernameVariable: 'DB_USERNAME',
+                        passwordVariable: 'DB_PASSWORD'
+                    )
+                ]) {
+                    withEnv([
+                        "IMAGE_TAG=${params.ROLLBACK_TAG}",
+                        'POSTGRES_DB=ems_db',
+                        'SPRING_DATASOURCE_URL=jdbc:postgresql://database:5432/ems_db'
+                    ]) {
+                        powershell '''
+                            $ErrorActionPreference = 'Stop'
+
+                            Set-Location $env:WORKSPACE
+
+                            $backendImage = "$env:DOCKERHUB_NAMESPACE/ems-backend"
+                            $frontendImage = "$env:DOCKERHUB_NAMESPACE/ems-frontend"
+
+                            $backendTag = "${backendImage}:$env:IMAGE_TAG"
+                            $frontendTag = "${frontendImage}:$env:IMAGE_TAG"
+
+                            $env:POSTGRES_USER = $env:DB_USERNAME
+                            $env:POSTGRES_PASSWORD = $env:DB_PASSWORD
+                            $env:SPRING_DATASOURCE_USERNAME = $env:DB_USERNAME
+                            $env:SPRING_DATASOURCE_PASSWORD = $env:DB_PASSWORD
+
+                            $user = $env:DOCKERHUB_USER.Trim()
+                            $pass = $env:DOCKERHUB_PASS.Trim()
+                            $tokenFile = Join-Path $env:WORKSPACE "token.tmp"
+
+                            $loggedIn = $false
+
+                            try {
+                                [System.IO.File]::WriteAllText($tokenFile, $pass)
+
+                                cmd /c "docker login --username $user --password-stdin < `"$tokenFile`""
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Docker Hub login failed."
+                                }
+
+                                $loggedIn = $true
+
+                                Write-Host "Checking availability of rollback images..."
+
+                                docker pull $backendTag
+                                $backendAvailable = ($LASTEXITCODE -eq 0)
+
+                                docker pull $frontendTag
+                                $frontendAvailable = ($LASTEXITCODE -eq 0)
+
+                                if (-not $backendAvailable -or -not $frontendAvailable) {
+
+                                    Write-Host "One or more old images are unavailable."
+                                    Write-Host "Building replacement images from the current source."
+
+                                    docker build -t $backendTag ./backend/e-m-s
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Backend image rebuild failed."
+                                    }
+
+                                    docker build -t $frontendTag ./frontend/ems
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Frontend image rebuild failed."
+                                    }
+
+                                    Write-Host "Pushing rebuilt images to Docker Hub..."
+
+                                    docker push $backendTag
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Backend image push failed."
+                                    }
+
+                                    docker push $frontendTag
+
+                                    if ($LASTEXITCODE -ne 0) {
+                                        throw "Frontend image push failed."
+                                    }
+                                }
+                                else {
+                                    Write-Host "Both rollback images are available."
+                                }
+
+                                Write-Host "Deploying selected image tag: $env:IMAGE_TAG"
+
+                                docker compose config
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Docker Compose configuration is invalid."
+                                }
+
+                                docker compose up -d --no-build --remove-orphans
+
+                                if ($LASTEXITCODE -ne 0) {
+                                    throw "Rollback deployment failed."
+                                }
+
+                                docker compose ps
+
+                                Write-Host "Rollback deployment completed."
+                            }
+                            finally {
+                                Remove-Item $tokenFile -Force -ErrorAction SilentlyContinue
+
+                                if ($loggedIn) {
+                                    docker logout
+                                }
+                            }
+                        '''
+                    }
+                }
+            }
+        }
+
     }
 
     post {
