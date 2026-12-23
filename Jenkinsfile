@@ -329,7 +329,7 @@ pipeline {
                 }
             }
         }
-
+    }
 
     post {
         success {
