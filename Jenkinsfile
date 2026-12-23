@@ -15,35 +15,6 @@ pipeline {
             }
         }
 
-        stage('Verify Database Credentials') {
-            steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'ems-db-credentials',
-                        usernameVariable: 'DB_USERNAME',
-                        passwordVariable: 'DB_PASSWORD'
-                    )
-                ]) {
-                    powershell '''
-                        $ErrorActionPreference = 'Stop'
-
-                        docker exec `
-                            -e "PGPASSWORD=$env:DB_PASSWORD" `
-                            ems-postgres `
-                            psql -h 127.0.0.1 `
-                            -U $env:DB_USERNAME `
-                            -d ems_db `
-                            -c "SELECT current_user;"
-
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Jenkins database credential verification failed."
-                        }
-                    '''
-                }
-            }
-        }
-
-        
         stage('Backend Build & Test') {
             steps {
                 dir('backend/e-m-s') {
