@@ -2,17 +2,19 @@ pipeline {
     agent {
         label 'docker'
     }
-    choice(
-        name: 'DEPLOY_ACTION',
-        choices: ['Deploy', 'Rollback'],
-        description: 'Choose normal deployment or rollback'
-    )
+    parameters{
+        choice(
+            name: 'DEPLOY_ACTION',
+            choices: ['Deploy', 'Rollback'],
+            description: 'Choose normal deployment or rollback'
+        )
 
-    string(
-        name: 'ROLLBACK_TAG',
-        defaultValue: '',
-        description: 'Previous image tag to restore, e.g. 15'
-    )
+        string(
+            name: 'ROLLBACK_TAG',
+            defaultValue: '',
+            description: 'Previous image tag to restore, e.g. 15'
+        )
+    }
     environment {
         DOCKERHUB_NAMESPACE = 'roshandockerdesktop'
     }
@@ -311,7 +313,6 @@ pipeline {
                     params.DEPLOY_ACTION == 'Rollback'
                 }
             }
-
             steps {
                 script {
                     if (!params.ROLLBACK_TAG?.trim()) {
